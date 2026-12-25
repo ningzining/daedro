@@ -1,0 +1,15 @@
+package xerr
+
+var (
+	// OK 表示请求成功
+	OK = &XError{HTTP: 200, Code: "OK", Message: ""}
+
+	// InternalServerError 表示所有未知的服务器端错误.
+	InternalServerError = &XError{HTTP: 500, Code: "InternalError", Message: "Internal server error."}
+
+	// ErrPageNotFound 表示路由不匹配错误.
+	ErrPageNotFound = &XError{HTTP: 404, Code: "ResourceNotFound.PageNotFound", Message: "Page not found."}
+
+	// ErrBind 表示参数绑定错误.
+	ErrBind = &XError{HTTP: 400, Code: "InvalidParameter.BindError", Message: "Error occurred while binding the request body to the struct."}
+)

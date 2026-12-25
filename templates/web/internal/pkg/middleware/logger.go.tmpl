@@ -1,0 +1,110 @@
+package middleware
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/gin-gonic/gin"
+)
+
+type LoggerConfig struct {
+	Out io.Writer
+}
+
+func Logger() gin.HandlerFunc {
+	return LoggerWithConfig(LoggerConfig{})
+}
+
+func LoggerWithConfig(conf LoggerConfig) gin.HandlerFunc {
+	out := conf.Out
+	if out == nil {
+		out = os.Stdout
+	}
+	return func(c *gin.Context) {
+		startTime := time.Now()
+		path := c.Request.URL.Path
+		raw := c.Request.URL.RawQuery
+
+		var body string
+		switch c.Request.Method {
+		case http.MethodPost, http.MethodPut, http.MethodGet, http.MethodDelete:
+			bf := bytes.NewBuffer(nil)
+			wt := bufio.NewWriter(bf)
+			if _, err := io.Copy(wt, c.Request.Body); err != nil {
+				fmt.Printf("copy body error, %s", err.Error())
+			}
+			rb, _ := io.ReadAll(bf)
+			c.Request.Body = io.NopCloser(bytes.NewBuffer(rb))
+			body = string(rb)
+			if len(body) > 1<<20 {
+				body = body[:1<<20] + "......[TRUNCATED]"
+			}
+		}
+
+		c.Next()
+
+		if c.Request.Method == http.MethodOptions {
+			return
+		}
+		endTime := time.Now()
+		rt, bl := c.Get("result")
+		var result string
+		if bl {
+			rb, err := json.Marshal(rt)
+			if err != nil {
+				fmt.Printf("json Marshal result error, %s", err.Error())
+			} else {
+				result = string(rb)
+			}
+		}
+
+		if raw != "" {
+			path = path + "?" + raw
+		}
+		param := LogFormatterParams{
+			Request:    c.Request,
+			Body:       body,
+			Response:   result,
+			TimeStamp:  endTime,
+			StatusCode: c.Writer.Status(),
+			Latency:    endTime.Sub(startTime),
+			ClientIP:   c.ClientIP(),
+			Method:     c.Request.Method,
+			Path:       path,
+		}
+		fmt.Fprint(out, LogFormatter(param))
+	}
+}
+
+type LogFormatterParams struct {
+	Request    *http.Request
+	Body       string
+	Response   string
+	TimeStamp  time.Time
+	StatusCode int
+	Latency    time.Duration
+	ClientIP   string
+	Method     string
+	Path       string
+}
+
+var LogFormatter = func(param LogFormatterParams) string {
+	if param.Latency > time.Minute {
+		param.Latency = param.Latency.Truncate(time.Second)
+	}
+	return fmt.Sprintf("[Logger] %v | %3d | %13v | %15s | %-7s %#v\n%s",
+		param.TimeStamp.Format(time.DateTime),
+		param.StatusCode,
+		param.Latency,
+		param.ClientIP,
+		param.Method,
+		param.Path,
+		"",
+	)
+}

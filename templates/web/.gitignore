@@ -1,0 +1,7 @@
+.idea
+.vscode
+tmp/*
+bin/*
+data/
+
+{{.Project}}.db

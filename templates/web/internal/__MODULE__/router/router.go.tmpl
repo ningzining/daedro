@@ -1,0 +1,32 @@
+package router
+
+import (
+	"github.com/gin-contrib/pprof"
+	"github.com/gin-gonic/gin"
+	swaggerFiles "github.com/swaggo/files"
+	ginSwagger "github.com/swaggo/gin-swagger"
+
+	_ "{{.GoModule}}/api/docs"
+	"{{.GoModule}}/internal/{{.Module}}/service"
+	"{{.GoModule}}/internal/pkg/response"
+	"{{.GoModule}}/internal/pkg/xerr"
+)
+
+func RegisterHandler(engine *gin.Engine, appService *service.Service) {
+	registerBaseHandler(engine)
+	registerBizHandler(engine, appService)
+}
+
+func registerBaseHandler(g *gin.Engine) {
+	g.NoRoute(func(c *gin.Context) { response.Error(c, xerr.ErrPageNotFound) })
+	g.GET("/ping", func(c *gin.Context) { response.OK(c, gin.H{"msg": "pong"}) })
+	pprof.Register(g)
+	// 仅调试模式开放 Swagger 文档页
+	if gin.Mode() == gin.DebugMode {
+		g.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+	}
+}
+
+// registerBizHandler 注册业务路由，业务接口统一挂在 /api/v1 下。
+func registerBizHandler(g *gin.Engine, appService *service.Service) {
+}

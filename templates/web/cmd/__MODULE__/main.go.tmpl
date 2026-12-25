@@ -1,0 +1,18 @@
+package main
+
+import (
+	"fmt"
+	"os"
+
+	"{{.GoModule}}/internal/{{.Module}}"
+)
+
+// @title {{.Project}} API
+// @version 1.0
+// @description {{.Project}} 服务接口文档
+func main() {
+	if err := {{.Module}}.Exec(); err != nil {
+		fmt.Fprintf(os.Stderr, "{{.Module}}: %v\n", err)
+		os.Exit(1)
+	}
+}

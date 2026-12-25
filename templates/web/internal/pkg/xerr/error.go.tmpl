@@ -1,0 +1,31 @@
+package xerr
+
+type XError struct {
+	HTTP    int
+	Code    string
+	Message string
+}
+
+func (e *XError) Error() string {
+	return e.Message
+}
+
+// SetMessage 返回带自定义消息的副本，不修改全局错误定义.
+func (e *XError) SetMessage(msg string) *XError {
+	c := *e
+	c.Message = msg
+	return &c
+}
+
+// Decode 尝试从 err 中解析出 HTTP 状态码、业务错误码和错误信息.
+func Decode(err error) (int, string, string) {
+	if err == nil {
+		return OK.HTTP, OK.Code, OK.Message
+	}
+
+	if typed, ok := err.(*XError); ok {
+		return typed.HTTP, typed.Code, typed.Message
+	}
+
+	return InternalServerError.HTTP, InternalServerError.Code, err.Error()
+}

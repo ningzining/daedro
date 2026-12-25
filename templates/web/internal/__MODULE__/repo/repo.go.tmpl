@@ -1,0 +1,12 @@
+package repo
+
+import "gorm.io/gorm"
+
+// Repo 汇总模块的数据访问，业务 repo 挂在这里。
+type Repo struct {
+	db *gorm.DB
+}
+
+func New(db *gorm.DB) *Repo {
+	return &Repo{db: db}
+}

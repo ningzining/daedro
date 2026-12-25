@@ -1,0 +1,18 @@
+services:
+  {{.Project}}:
+    build:
+      context: .
+    image: {{.Project}}:1.0.0
+    container_name: {{.Project}}
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./config/{{.Project}}.yaml:/app/config/{{.Project}}.yaml:ro
+      - ./data:/app/data
+    networks:
+      - {{.Project}}-net
+
+networks:
+  {{.Project}}-net:
+    driver: bridge

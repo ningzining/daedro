@@ -1,0 +1,16 @@
+package service
+
+import (
+	"{{.GoModule}}/internal/{{.Module}}/repo"
+	"{{.GoModule}}/internal/{{.Module}}/svc"
+)
+
+// Service 汇总模块的业务服务，业务 service 挂在这里。
+type Service struct {
+	ctx  *svc.ServiceContext
+	repo *repo.Repo
+}
+
+func New(ctx *svc.ServiceContext, repo *repo.Repo) *Service {
+	return &Service{ctx: ctx, repo: repo}
+}

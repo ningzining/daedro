@@ -1,0 +1,131 @@
+package db
+
+import (
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/glebarez/sqlite"
+	"github.com/pkg/errors"
+	"gopkg.in/natefinch/lumberjack.v2"
+	"gorm.io/driver/mysql"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+)
+
+const (
+	MysqlDriver    = "mysql"
+	PostgresDriver = "postgres"
+	SqliteDriver   = "sqlite"
+)
+
+type Config struct {
+	Driver          string       `json:"driver" yaml:"driver"`
+	Dsn             string       `json:"dsn" yaml:"dsn"`
+	MaxIdleConns    int          `json:"max_idle_conns" yaml:"max_idle_conns"`
+	MaxOpenConns    int          `json:"max_open_conns" yaml:"max_open_conns"`
+	ConnMaxLifetime int          `json:"conn_max_lifetime" yaml:"conn_max_lifetime"`
+	Logger          LoggerConfig `json:"logger" yaml:"logger"`
+}
+
+type LoggerConfig struct {
+	Level      string `json:"level" yaml:"level"`
+	Filename   string `json:"filename" yaml:"filename"`
+	MaxSize    int    `json:"max_size" yaml:"max_size"`
+	MaxAge     int    `json:"max_age" yaml:"max_age"`
+	MaxBackups int    `json:"max_backups" yaml:"max_backups"`
+	Compress   bool   `json:"compress" yaml:"compress"`
+}
+
+var opens = map[string]func(string) gorm.Dialector{
+	MysqlDriver:    mysql.Open,
+	PostgresDriver: postgres.Open,
+	SqliteDriver:   sqlite.Open,
+}
+
+func New(cfg Config) (*gorm.DB, error) {
+	open, ok := opens[cfg.Driver]
+	if !ok {
+		return nil, fmt.Errorf("unsupported database driver: %q", cfg.Driver)
+	}
+	writer, err := newLumberjackWriter(cfg.Logger)
+	if err != nil {
+		return nil, fmt.Errorf("lumberjack writer new error: %w", err)
+	}
+	db, err := gorm.Open(open(cfg.Dsn), &gorm.Config{
+		Logger: logger.New(
+			log.New(writer, "\r\n", log.LstdFlags),
+			logger.Config{
+				SlowThreshold:             200 * time.Millisecond,
+				LogLevel:                  gormLevel(cfg.Logger.Level),
+				IgnoreRecordNotFoundError: false,
+				Colorful:                  true,
+			},
+		),
+	})
+	if err != nil {
+		return nil, errors.Wrap(err, "gorm open fail")
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		return nil, errors.Wrap(err, "gorm get db fail")
+	}
+	sqlDB.SetMaxIdleConns(cfg.MaxIdleConns)
+	sqlDB.SetMaxOpenConns(cfg.MaxOpenConns)
+	sqlDB.SetConnMaxLifetime(time.Duration(cfg.ConnMaxLifetime) * time.Second)
+	if err := sqlDB.Ping(); err != nil {
+		return nil, errors.Wrap(err, "gorm ping fail")
+	}
+	return db, nil
+}
+
+func newLumberjackWriter(c LoggerConfig) (io.Writer, error) {
+	if c.Filename == "" {
+		return os.Stdout, nil
+	}
+	if dir := filepath.Dir(c.Filename); dir != "" && dir != "." {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return nil, fmt.Errorf("mkdir %s error: %w", dir, err)
+		}
+	}
+	if c.MaxSize <= 0 {
+		c.MaxSize = 100
+	}
+	if c.MaxAge <= 0 {
+		c.MaxAge = 30
+	}
+	if c.MaxBackups <= 0 {
+		c.MaxBackups = 30
+	}
+	return &lumberjack.Logger{
+		Filename:   c.Filename,
+		MaxSize:    c.MaxSize,
+		MaxAge:     c.MaxAge,
+		MaxBackups: c.MaxBackups,
+		LocalTime:  true,
+		Compress:   c.Compress,
+	}, nil
+}
+
+const (
+	InfoLevel  = "info"
+	WarnLevel  = "warn"
+	ErrorLevel = "error"
+)
+
+func gormLevel(level string) logger.LogLevel {
+	switch level {
+	case InfoLevel:
+		return logger.Info
+	case WarnLevel:
+		return logger.Warn
+	case ErrorLevel:
+		return logger.Error
+	default:
+		return logger.Info
+	}
+}
